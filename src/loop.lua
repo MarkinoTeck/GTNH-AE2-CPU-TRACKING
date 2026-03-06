@@ -150,12 +150,11 @@ function Loop.run()
                         end
                         local cpu_tracker = tracker[cpu.index]
 
-                        -- Determine active job signature (Active 1 or Pending 1 or FinalOutput)
-                        -- We prefer active items as they represent what's actually happening
+                        -- Determine active job signature (FinalOutput or Pending 1 or Active 1)
                         local sig = nil
-                        if cpu.finalOutput and cpu.finalOutput ~= "finalOutput" then sig = cpu.finalOutput end
-                        if (not sig) and #cpu.active > 0 then sig = cpu.active[1].name end
                         if (not sig) and #cpu.pending > 0 then sig = cpu.pending[1].name end
+                        if (not sig) and #cpu.active > 0 then sig = cpu.active[1].name end
+                        if cpu.finalOutput and cpu.finalOutput ~= "finalOutput" then sig = cpu.finalOutput end
                         sig = sig or "Unknown Job"
 
                         -- Update signature, but DO NOT RESET start_time just because label changed.
