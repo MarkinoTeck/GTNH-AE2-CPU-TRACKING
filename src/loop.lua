@@ -51,56 +51,72 @@ function Loop.run()
                     finalOutput = nil
                 }
 
-                -- Helper to collect items safely from methods or tables
+                -- Helper to collect items safely
                 local function collect(source)
                     local list = {}
-                    -- Try calling if it's a function or callable table
                     if type(source) == "function" or (type(source) == "table" and getmetatable(source) and getmetatable(source).__call) then
                         local ok, res = pcall(source)
                         if ok and res then source = res end
                     end
-
                     if type(source) == "table" then
                         for _, item in ipairs(source) do
-                            local display_name = item.label or item.name or "Unknown"
-                            table.insert(list, { name = display_name, size = item.size or 1 })
+                            table.insert(list, {
+                                name = item.label or item.name or "Unknown",
+                                size = item.size or 1
+                            })
                         end
                     end
                     return list
                 end
 
-                -- Collect from all lists
-                if internal.activeItems then status.active = collect(internal.activeItems) end
+                -- Collect all lists
+                if internal.activeItems  then status.active  = collect(internal.activeItems)  end
                 if internal.pendingItems then status.pending = collect(internal.pendingItems) end
-                if internal.storedItems then status.stored = collect(internal.storedItems) end
+                if internal.storedItems  then status.stored  = collect(internal.storedItems)  end
 
-                -- If any list has items, consider it busy
+                -- Mark busy if any list has items
                 if #status.active > 0 or #status.pending > 0 or #status.stored > 0 then
                     status.busy = true
                 end
 
-                -- Check Final Output
-                if internal.finalOutput then
-                    local out = internal.finalOutput
-                    if type(out) == "function" then local _, r = pcall(out) out = r end
+                -- Resolve final output
+                if internal.isBusy and internal.isBusy() then
+                    -- 1) Try finalOutput
+                    if internal.finalOutput then
+                        local ok, out = pcall(internal.finalOutput)
+                        if ok and out and type(out) == "table" then
+                            status.finalOutput = out.label or out.name or "Unknown"
+                        end
+                    end
 
-                    if out and type(out) == "table" then
-                        local name = out.label or out.name or "Unknown"
-                        status.finalOutput = name
+                    -- 2) Last pending item (top-level crafting goal)
+                    if not status.finalOutput and #status.pending > 0 then
+                        status.finalOutput = status.pending[#status.pending].name
+                    end
+
+                    -- 3) First pending item (some versions store goal at front)
+                    if not status.finalOutput and #status.pending > 0 then
+                        status.finalOutput = status.pending[1].name
+                    end
+
+                    -- 4) Last resort: first active item
+                    if not status.finalOutput and #status.active > 0 then
+                        status.finalOutput = status.active[1].name
                     end
                 end
 
                 table.insert(cpu_status_list, status)
-                end
             end
-            return cpu_status_list
         end
 
-        -- Main Program Logic
-        local running = true
-        local tracker = {} -- [cpu_index] = { start_time = 123.4, signature = "item_name" }
+        return cpu_status_list
+    end
 
-        local function formatTime(seconds)
+    -- Main Program Logic
+    local running = true
+    local tracker = {} -- [cpu_index] = { start_time = 123.4, signature = "item_name" }
+
+    local function formatTime(seconds)
         local int_seconds = math.floor(seconds)
         if int_seconds < 60 then
             return string.format("%ds", int_seconds)
